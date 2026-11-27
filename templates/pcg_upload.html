@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCG Heart Sound Analysis</title>
+<style>
+ body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#eef2f4;color:#14232b}
+ .wrap{max-width:1000px;margin:0 auto;padding:24px 16px}
+ h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:0 0 12px}
+ nav a{color:#0b7a75;margin-right:14px;font-size:14px;text-decoration:none}
+ .card{background:#fff;border:1px solid #d3dde1;border-radius:6px;padding:18px;margin-top:16px}
+ label{display:block;font-size:13px;color:#5d707a;margin:10px 0 4px}
+ input,select{width:100%;padding:9px;border:1px solid #d3dde1;border-radius:4px;font:inherit;box-sizing:border-box}
+ .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+ button{margin-top:16px;padding:10px 18px;border:0;border-radius:4px;background:#0b7a75;color:#fff;font-weight:600;cursor:pointer}
+ .err{background:#fdecea;color:#c2271d;border:1px solid #c2271d;padding:10px 14px;border-radius:4px;margin-top:16px}
+ .verdict{font-size:28px;font-weight:700;margin:0}
+ .ok{color:#1b7f4b}.bad{color:#c2271d}
+ .alert{background:#fdecea;color:#c2271d;border:1px solid #c2271d;padding:12px 16px;border-radius:6px;margin-top:16px;font-weight:600}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+ .stat{background:#eef2f4;border-radius:4px;padding:10px}
+ .stat b{display:block;font-size:20px}
+ .stat span{font-size:12px;color:#5d707a}
+ img{max-width:100%;height:auto;border:1px solid #d3dde1;border-radius:4px;margin-top:8px}
+ table{width:100%;border-collapse:collapse;font-size:13px}
+ th,td{text-align:left;padding:8px;border-bottom:1px solid #d3dde1}
+ th{color:#5d707a;font-weight:500}
+ .tw{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>PCG Heart Sound Analysis</h1>
+ <nav><a href="{{ url_for('doctor_reports') }}">Dashboard</a><a href="{{ url_for('pcg_history') }}">PCG history</a></nav>
+
+ <div class="card">
+  <h2>Upload a heart sound recording</h2>
+  <form method="post" action="{{ url_for('pcg_upload') }}" enctype="multipart/form-data">
+   <label for="name">Patient name</label>
+   <input id="name" name="name" value="{{ name or '' }}" required>
+   <div class="row">
+    <div><label for="age">Age</label><input id="age" name="age" type="number" min="0" max="120" value="{{ age or '' }}"></div>
+    <div><label for="gender">Gender</label>
+     <select id="gender" name="gender"><option value="male">Male</option><option value="female">Female</option></select></div>
+   </div>
+   <label for="pcg_file">PCG file (.wav)</label>
+   <input id="pcg_file" name="pcg_file" type="file" accept=".wav,audio/wav" required>
+   <button type="submit">Analyze</button>
+  </form>
+ </div>
+
+ {% if status and status != 'success' %}
+  <div class="err" role="alert">{{ status }}</div>
+ {% endif %}
+
+ {% if status == 'success' and result %}
+  {% set bad = result.class_label != 'Normal' %}
+  {% if bad %}<div class="alert">Abnormal heart sound detected. Please consult a cardiologist.</div>{% endif %}
+  <div class="card">
+   <h2>Result{% if name %} for {{ name }}{% endif %}</h2>
+   <p class="verdict {{ 'bad' if bad else 'ok' }}">{{ result.class_label }}</p>
+   <div class="grid">
+    <div class="stat"><b>{{ result.confidence }}%</b><span>Confidence</span></div>
+    <div class="stat"><b>{{ result.heart_rate }} bpm</b><span>Heart rate</span></div>
+    <div class="stat"><b>{{ result.systolic_interval }} ms</b><span>Systolic (S1-S2)</span></div>
+    <div class="stat"><b>{{ result.diastolic_interval }} ms</b><span>Diastolic (S2-S1)</span></div>
+    <div class="stat"><b>{{ risk_level }}</b><span>Risk level</span></div>
+   </div>
+   {% if viz_path %}<img src="{{ url_for('static', filename=viz_path.replace('static/', '', 1)) }}" alt="PCG waveform with S1 and S2 markers">{% endif %}
+   {% if chart_path %}<img src="{{ url_for('static', filename=chart_path.replace('static/', '', 1)) }}" alt="Probability chart" style="max-width:340px">{% endif %}
+   <h2 style="margin-top:16px">Recommendations</h2>
+   <ul>{% for s in risk_suggestions %}<li>{{ s }}</li>{% endfor %}</ul>
+   {% if report_path %}<a href="{{ url_for('static', filename=report_path.replace('static/', '', 1)) }}" download><button type="button">Download PDF report</button></a>{% endif %}
+  </div>
+ {% endif %}
+
+ <div class="card">
+  <h2>Recent PCG analyses</h2>
+  {% if history %}
+  <div class="tw"><table>
+   <thead><tr><th>Date</th><th>Patient</th><th>File</th><th>Result</th><th>Confidence</th><th>HR</th></tr></thead>
+   <tbody>
+   {% for h in history %}
+    <tr><td>{{ h.created_at[:16].replace('T', ' ') }}</td><td>{{ h.patient_name or '-' }}</td><td>{{ h.original_filename }}</td>
+     <td class="{{ 'ok' if h.class_label == 'Normal' else 'bad' }}">{{ h.class_label }}</td>
+     <td>{{ h.confidence }}%</td><td>{{ h.heart_rate }} bpm</td></tr>
+   {% endfor %}
+   </tbody></table></div>
+  {% else %}<p>No PCG analyses yet.</p>{% endif %}
+ </div>
+</div>
+</body>
+</html>
